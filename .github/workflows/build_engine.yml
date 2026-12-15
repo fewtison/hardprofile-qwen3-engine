@@ -1,0 +1,39 @@
+name: Build Qwen3 RunPod Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_tag:
+        description: 'Patch tag'
+        required: false
+        default: 'v46'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  fast_patch:
+    name: "Fast Layer Patch v4.6 Tensor Turbo (~20s)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Login to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Layer Patch & Push v4.6-tensor
+        run: |
+          OWNER_LOW=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          B0="ghcr.io/${OWNER_LOW}/hardprofile-qwen3-engine:v4.5-g2p"
+          B1="ghcr.io/${OWNER_LOW}/hardprofile-qwen3-engine:v4.4-fast"
+          B2="ghcr.io/${OWNER_LOW}/hardprofile-qwen3-engine:v4-studio"
+          B3="ghcr.io/${OWNER_LOW}/hardprofile-qwen3-engine:latest"
+          OUT="ghcr.io/${OWNER_LOW}/hardprofile-qwen3-engine:v4.6-tensor"
+          SRC_URL="https://github.com/${{ github.repository }}"
+          if docker pull "$B0"; then USE_B="$B0"
+          elif docker pull "$B1"; then USE_B="$B1"
+          elif docker pull "$B2"; then USE_B="$B2"
+          elif docker pull "$B3"; then USE_B="$B3"
+          else echo "Base image missing in GHCR!" && exit 1; fi
+          docker build --build-arg BASE_IMG="$USE_B" --label "org.opencontainers.image.source=${SRC_URL}" -t "$OUT" .
+          docker push "$OUT"
